@@ -11,9 +11,30 @@
     />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <title>gh-repo-sync</title>
+    <style>
+      /* Only shown if the app does not mount, e.g. a cached page after a new deploy. */
+      #app-fallback {
+        opacity: 0;
+        animation: app-fallback-show 0.2s 3s forwards;
+      }
+      @keyframes app-fallback-show {
+        to {
+          opacity: 1;
+        }
+      }
+    </style>
   </head>
   <body class="bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
-    <div id="app"></div>
+    <div id="app">
+      <div id="app-fallback" class="mx-auto max-w-lg px-4 py-16 text-center">
+        <p class="text-lg font-semibold">gh-repo-sync did not load</p>
+        <p class="mt-2 text-sm text-zinc-500">
+          A new version was probably just published while your browser still had the old one cached.
+          Reload the page; if that does not help, force a reload (Shift + reload button). Your vault
+          and settings are not affected.
+        </p>
+      </div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
