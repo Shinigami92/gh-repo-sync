@@ -16,10 +16,34 @@ export interface Matrix<T> {
   rows: ComputedRef<Array<MatrixRow<T>>>;
   /** Repositories whose section is loaded without errors. */
   loadedRepos: ComputedRef<string[]>;
+  /** Repositories shown as columns: everything that was fetched (including errors). */
+  visibleRepos: ComputedRef<string[]>;
+  /** Repositories hidden because they were never fetched (e.g. no token). */
+  hiddenRepos: ComputedRef<string[]>;
   dialog: Ref<DialogState | null>;
   dialogRow: ComputedRef<MatrixRow<T> | undefined>;
   open: (row: MatrixRow<T>, repo: string | null) => void;
   refreshChanged: (repos: ReadonlyArray<string>) => void;
+}
+
+function sectionItems<T>(
+  repos: ReadonlyArray<string>,
+  snapshots: Readonly<Record<string, RepoSnapshot>>,
+  section: SectionName,
+  itemsOf: (snapshot: RepoSnapshot, repo: string) => ReadonlyMap<string, T> | null,
+): Record<string, SectionItems<T>> {
+  const result: Record<string, SectionItems<T>> = {};
+  for (const repo of repos) {
+    const snapshot = snapshots[repo];
+    const error = snapshot?.[section].error;
+    const items = snapshot === undefined ? null : itemsOf(snapshot, repo);
+    if (error === undefined) {
+      result[repo] = items === null ? { state: 'unknown' } : { state: 'ok', items };
+    } else {
+      result[repo] = { state: 'error', error };
+    }
+  }
+  return result;
 }
 
 /**
@@ -28,27 +52,20 @@ export interface Matrix<T> {
  */
 export function useMatrix<T>(
   section: SectionName,
-  itemsOf: (snapshot: RepoSnapshot) => ReadonlyMap<string, T> | null,
+  itemsOf: (snapshot: RepoSnapshot, repo: string) => ReadonlyMap<string, T> | null,
   comparable: (value: T) => unknown,
 ): Matrix<T> {
   const { repos, reference, snapshots, refreshRepo } = useRepos();
 
-  const sections = computed(() => {
-    const result: Record<string, SectionItems<T>> = {};
-    for (const repo of repos.value) {
-      const snapshot = snapshots.value[repo];
-      const error = snapshot?.[section].error;
-      const items = snapshot === undefined ? null : itemsOf(snapshot);
-      if (error === undefined) {
-        result[repo] = items === null ? { state: 'unknown' } : { state: 'ok', items };
-      } else {
-        result[repo] = { state: 'error', error };
-      }
-    }
-    return result;
-  });
+  const sections = computed(() => sectionItems(repos.value, snapshots.value, section, itemsOf));
 
-  const rows = computed(() => buildRows(repos.value, reference.value, sections.value, comparable));
+  const visibleRepos = computed(() =>
+    repos.value.filter((r) => sections.value[r]?.state !== 'unknown'),
+  );
+  const hiddenRepos = computed(() => repos.value.filter((r) => !visibleRepos.value.includes(r)));
+  const rows = computed(() =>
+    buildRows(visibleRepos.value, reference.value, sections.value, comparable),
+  );
   const loadedRepos = computed(() => repos.value.filter((r) => sections.value[r]?.state === 'ok'));
 
   const dialog = ref<DialogState | null>(null);
@@ -73,5 +90,5 @@ export function useMatrix<T>(
     }
   }
 
-  return { rows, loadedRepos, dialog, dialogRow, open, refreshChanged };
+  return { rows, loadedRepos, visibleRepos, hiddenRepos, dialog, dialogRow, open, refreshChanged };
 }

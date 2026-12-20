@@ -53,7 +53,7 @@ const rateLimitText = computed(() => {
         </div>
         <div class="ml-auto flex items-center gap-2">
           <span v-if="rateLimitText" class="muted hidden text-xs md:inline" :title="rateLimitText">
-            <span class="i-lucide-gauge" /> {{ rateLimit?.remaining }}
+            <span class="i-lucide-gauge" /> {{ rateLimit?.remaining }}/{{ rateLimit?.limit }}
           </span>
           <button
             v-if="vault.status.value === 'unlocked'"

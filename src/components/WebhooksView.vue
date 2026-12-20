@@ -1,34 +1,50 @@
 <script setup lang="ts">
+import { ref } from 'vue';
 import { useMatrix } from '../composables/useMatrix';
 import { useRepos } from '../composables/useRepos';
 import type { Webhook } from '../lib/github';
 import { createWebhook, deleteWebhook, updateWebhook } from '../lib/github';
 import type { ApplyContext } from '../lib/matrix';
-import { hasSecret, webhookComparable, webhookInput, webhooksByKey } from '../lib/webhooks';
+import {
+  hasSecret,
+  maskUrl,
+  webhookComparable,
+  webhookInput,
+  webhooksByKey,
+} from '../lib/webhooks';
 import ItemMatrix from './ItemMatrix.vue';
 import SyncDialog from './SyncDialog.vue';
 
-const { repos, reference, requireToken } = useRepos();
+const { reference, requireToken } = useRepos();
 
-const { rows, loadedRepos, dialog, dialogRow, open, refreshChanged } = useMatrix<Webhook>(
-  'webhooks',
-  (snapshot) =>
-    snapshot.webhooks.data === undefined ? null : webhooksByKey(snapshot.webhooks.data),
-  webhookComparable,
-);
+const { rows, loadedRepos, visibleRepos, hiddenRepos, dialog, dialogRow, open, refreshChanged } =
+  useMatrix<Webhook>(
+    'webhooks',
+    (snapshot, repo) =>
+      snapshot.webhooks.data === undefined ? null : webhooksByKey(snapshot.webhooks.data, repo),
+    webhookComparable,
+  );
 
-function splitUrl(url: string): { host: string; rest: string } {
-  try {
-    const parsed = new URL(url);
-    return { host: parsed.host, rest: `${parsed.pathname}${parsed.search}` };
-  } catch {
-    return { host: url, rest: '' };
-  }
+/** Webhook URLs often contain credentials, so they are masked unless revealed. */
+const revealUrls = ref(false);
+
+function displayUrl(key: string): { host: string; rest: string } {
+  const shown = revealUrls.value ? key.replace(/^https?:\/\//u, '') : maskUrl(key);
+  const slash = shown.indexOf('/');
+  return slash === -1
+    ? { host: shown, rest: '' }
+    : { host: shown.slice(0, slash), rest: shown.slice(slash) };
 }
 
-async function apply({ source, targetRepo, target, secret }: ApplyContext<Webhook>): Promise<void> {
+async function apply({
+  source,
+  sourceRepo,
+  targetRepo,
+  target,
+  secret,
+}: ApplyContext<Webhook>): Promise<void> {
   const token = requireToken(targetRepo);
-  const input = webhookInput(source, secret);
+  const input = webhookInput(source, sourceRepo, targetRepo, secret);
   await (target
     ? updateWebhook(token, targetRepo, target.id, input)
     : createWebhook(token, targetRepo, input));
@@ -47,22 +63,33 @@ function warnings(source: Webhook): string[] {
 
 <template>
   <div class="space-y-4">
-    <p class="muted text-sm">
-      Webhooks are matched by their payload URL. Secrets can not be read from GitHub, so only
-      whether a secret is set is compared.
-    </p>
-    <ItemMatrix :repos="repos" :reference="reference" :rows="rows" @open="open">
+    <ItemMatrix
+      :repos="visibleRepos"
+      :hidden-repos="hiddenRepos"
+      :reference="reference"
+      :rows="rows"
+      empty-text="None of the fetched repositories has a webhook."
+      @open="open"
+    >
+      <template #description>
+        Webhooks are matched by payload URL; repository names in URLs become
+        <code class="code">{repo}</code> so per-repository hooks match too. Secrets can't be read
+        from GitHub, so only whether one is set is compared.
+        <button class="ml-1 underline" type="button" @click="revealUrls = !revealUrls">
+          {{ revealUrls ? 'Mask URLs' : 'Reveal full URLs' }}
+        </button>
+      </template>
       <template #label="{ row }">
-        <div class="truncate font-mono text-xs" :title="row.key">
-          <span class="font-semibold">{{ splitUrl(row.key).host }}</span>
-          <span class="muted">{{ splitUrl(row.key).rest }}</span>
+        <div class="truncate font-mono text-xs">
+          <span class="font-semibold">{{ displayUrl(row.key).host }}</span>
+          <span class="muted">{{ displayUrl(row.key).rest }}</span>
         </div>
       </template>
     </ItemMatrix>
 
     <SyncDialog
       v-if="dialog"
-      :title="dialog.key"
+      :title="`Webhook: ${displayUrl(dialog.key).host}${displayUrl(dialog.key).rest}`"
       :repos="loadedRepos"
       :values="dialogRow?.values ?? {}"
       :initial-source="dialog.initialSource"
@@ -71,7 +98,7 @@ function warnings(source: Webhook): string[] {
       :warnings="warnings"
       :apply="apply"
       :remove="remove"
-      secret-field
+      :secret-for="hasSecret"
       @changed="refreshChanged"
       @close="dialog = null"
     >
@@ -85,7 +112,7 @@ function warnings(source: Webhook): string[] {
           <dd>{{ String(source.config.insecure_ssl ?? '0') === '0' ? 'enabled' : 'disabled' }}</dd>
           <dt class="muted">Secret</dt>
           <dd>{{ hasSecret(source) ? 'set' : 'none' }}</dd>
-          <dt class="muted">Events</dt>
+          <dt class="muted">Events ({{ source.events.length }})</dt>
           <dd class="flex flex-wrap gap-1">
             <code v-for="event in source.events" :key="event" class="code">{{ event }}</code>
           </dd>

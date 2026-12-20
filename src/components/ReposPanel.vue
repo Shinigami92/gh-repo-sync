@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, onUnmounted, ref } from 'vue';
 import type { RepoSnapshot, Section } from '../composables/useRepos';
 import { useRepos } from '../composables/useRepos';
 import { DEFAULT_OWNER, useVault } from '../composables/useVault';
 import { ownerOf } from '../lib/compare';
+import { timeAgo } from '../lib/text';
 import { ownersOf } from '../lib/token';
 
 const emit = defineEmits<{ goToTokens: [] }>();
@@ -22,6 +23,14 @@ const {
 } = useRepos();
 
 const input = ref('');
+/** Ticks so relative "fetched" times stay current. */
+const now = ref(Date.now());
+const ticker = setInterval(() => {
+  now.value = Date.now();
+}, 30_000);
+onUnmounted(() => {
+  clearInterval(ticker);
+});
 const invalid = ref<string[]>([]);
 const refreshingAll = ref(false);
 
@@ -207,10 +216,13 @@ const SECTIONS: ReadonlyArray<{ key: keyof Omit<RepoSnapshot, 'fetchedAt'>; labe
                 </span>
                 <span v-else>{{ sectionSummary(snapshots[repo]?.[s.key]).text }}</span>
               </td>
-              <td class="muted py-2 pr-3 text-xs">
-                {{
-                  snapshots[repo] ? new Date(snapshots[repo].fetchedAt).toLocaleString() : 'never'
-                }}
+              <td
+                class="muted whitespace-nowrap py-2 pr-3 text-xs"
+                :title="
+                  snapshots[repo] ? new Date(snapshots[repo].fetchedAt).toLocaleString() : undefined
+                "
+              >
+                {{ snapshots[repo] ? timeAgo(snapshots[repo].fetchedAt, now) : 'never' }}
               </td>
               <td class="whitespace-nowrap py-2 text-right">
                 <button

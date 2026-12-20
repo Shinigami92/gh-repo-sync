@@ -10,31 +10,38 @@ import { buildSettingsPatch, pickSettings, SETTINGS } from '../lib/settings';
 import ItemMatrix from './ItemMatrix.vue';
 import SyncDialog from './SyncDialog.vue';
 
-const { repos, reference, snapshots, requireToken } = useRepos();
+const { reference, snapshots, requireToken } = useRepos();
 
 const identity = (value: unknown): unknown => value;
 
-const { rows, loadedRepos, dialog, dialogRow, open, refreshChanged } = useMatrix<unknown>(
-  'repository',
-  (snapshot) => {
-    const repository = snapshot.repository.data;
-    if (repository === undefined) {
-      return null;
-    }
-    const items = new Map<string, unknown>();
-    for (const setting of SETTINGS) {
-      const value = getPath(repository, setting.path);
-      if (value !== undefined) {
-        items.set(setting.path, value);
+const { rows, loadedRepos, visibleRepos, hiddenRepos, dialog, dialogRow, open, refreshChanged } =
+  useMatrix<unknown>(
+    'repository',
+    (snapshot) => {
+      const repository = snapshot.repository.data;
+      if (repository === undefined) {
+        return null;
       }
-    }
-    return items;
-  },
-  identity,
-);
+      const items = new Map<string, unknown>();
+      for (const setting of SETTINGS) {
+        const value = getPath(repository, setting.path);
+        if (value !== undefined) {
+          items.set(setting.path, value);
+        }
+      }
+      return items;
+    },
+    identity,
+  );
 
 const definitionOf = (row: MatrixRow<unknown>): (typeof SETTINGS)[number] | undefined =>
   SETTINGS.find((s) => s.path === row.key);
+
+function settingLabel(path: string): string {
+  return SETTINGS.find((s) => s.path === path)?.label ?? path;
+}
+
+const dialogLabel = computed(() => (dialog.value === null ? '' : settingLabel(dialog.value.key)));
 
 const sortedRows = computed(() => {
   const order = new Map(SETTINGS.map((s, index) => [s.path, index]));
@@ -116,29 +123,29 @@ function display(value: unknown): { icon?: string; text?: string } {
 
 <template>
   <div class="space-y-4">
-    <div class="flex flex-wrap items-center gap-2">
-      <p class="muted flex-1 text-sm">
-        Values differing from the reference repository are highlighted. Click a row's sync button to
-        align one setting, or sync everything at once.
-      </p>
-      <button
-        class="btn btn-primary"
-        type="button"
-        :disabled="loadedRepos.length < 2"
-        @click="openAll"
-      >
-        <span class="i-lucide-refresh-cw" /> Sync all settings
-      </button>
-    </div>
-
     <ItemMatrix
-      :repos="repos"
+      :repos="visibleRepos"
+      :hidden-repos="hiddenRepos"
       :reference="reference"
       :rows="sortedRows"
       :group-of="(row) => definitionOf(row)?.section ?? ''"
       :is-readonly="(row) => definitionOf(row)?.readonly === true"
       @open="open"
     >
+      <template #description>
+        <span class="mr-2">
+          Values differing from the reference are highlighted. Review a single setting with its row
+          button, or all settings at once:
+        </span>
+        <button
+          class="btn btn-sm btn-primary"
+          type="button"
+          :disabled="loadedRepos.length < 2"
+          @click="openAll"
+        >
+          <span class="i-lucide-list-checks" /> Review all settings…
+        </button>
+      </template>
       <template #label="{ row }">
         <div class="text-sm">{{ definitionOf(row)?.label ?? row.key }}</div>
       </template>
@@ -164,7 +171,7 @@ function display(value: unknown): { icon?: string; text?: string } {
 
     <SyncDialog
       v-if="dialog"
-      :title="`Setting: ${dialogRow ? (definitionOf(dialogRow)?.label ?? dialog.key) : dialog.key}`"
+      :title="`Setting: ${dialogLabel}`"
       :repos="loadedRepos"
       :values="dialogRow?.values ?? {}"
       :initial-source="dialog.initialSource"
@@ -173,6 +180,7 @@ function display(value: unknown): { icon?: string; text?: string } {
       :readonly="dialogRow ? definitionOf(dialogRow)?.readonly === true : false"
       readonly-reason="This value is shown for information only."
       :can-create="false"
+      :path-label="() => dialogLabel"
       :apply="applyOne"
       @changed="refreshChanged"
       @close="dialog = null"
@@ -187,6 +195,7 @@ function display(value: unknown): { icon?: string; text?: string } {
       :initial-targets="allDialog.initialTargets"
       :comparable="identity"
       :can-create="false"
+      :path-label="settingLabel"
       :apply="applyAll"
       @changed="refreshChanged"
       @close="allDialog = null"

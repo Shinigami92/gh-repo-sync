@@ -85,7 +85,20 @@ async function remove(entryOwner: string): Promise<void> {
           class="mt-3 flex items-start gap-1.5 text-sm text-amber-700 dark:text-amber-400"
         >
           <span class="i-lucide-triangle-alert mt-0.5" />
-          <span>No token for: {{ uncoveredOwners.join(', ') }}</span>
+          <span>
+            No token for:
+            <template v-for="(o, index) in uncoveredOwners" :key="o"
+              ><template v-if="index > 0">, </template
+              ><button
+                class="underline"
+                type="button"
+                :title="`Add a token for ${o}`"
+                @click="owner = o"
+              >
+                {{ o }}
+              </button></template
+            >
+          </span>
         </p>
       </div>
 

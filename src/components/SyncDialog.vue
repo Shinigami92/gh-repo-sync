@@ -3,6 +3,7 @@ import { computed, onMounted, ref, useTemplateRef, watch } from 'vue';
 import type { DiffEntry } from '../lib/compare';
 import { diff } from '../lib/compare';
 import type { ApplyContext } from '../lib/matrix';
+import { plural } from '../lib/text';
 import DiffTable from './DiffTable.vue';
 
 type Action = 'create' | 'update' | 'none';
@@ -34,7 +35,10 @@ const props = withDefaults(
     readonlyReason?: string;
     /** Can the item be created where it is missing? Settings, for example, can only be updated. */
     canCreate?: boolean;
-    secretField?: boolean;
+    /** Whether the dialog asks for a webhook secret for this source. */
+    secretFor?: (source: T) => boolean;
+    /** Human readable label for a diff path. */
+    pathLabel?: (path: string) => string;
     warnings?: (source: T, sourceRepo: string, targetRepo: string) => string[];
     apply: (context: ApplyContext<T>) => Promise<void>;
     remove?: (repo: string, value: T) => Promise<void>;
@@ -262,7 +266,7 @@ onMounted(() => dialog.value?.showModal());
           :source-repo="sourceRepo"
         />
 
-        <div v-if="secretField && !readonly" class="space-y-1">
+        <div v-if="!readonly && source !== undefined && secretFor?.(source)" class="space-y-1">
           <label class="block text-sm font-medium" for="sync-secret">Webhook secret</label>
           <input
             id="sync-secret"
@@ -305,7 +309,7 @@ onMounted(() => dialog.value?.showModal());
                 @click="expanded = toggle(expanded, candidate.repo)"
               >
                 {{ expanded.has(candidate.repo) ? 'hide' : 'show' }}
-                {{ candidate.entries.length }} differences
+                {{ plural(candidate.entries.length, 'difference') }}
               </button>
               <span class="ml-auto flex items-center gap-2">
                 <span
@@ -359,6 +363,7 @@ onMounted(() => dialog.value?.showModal());
                 :entries="candidate.entries"
                 :source-label="sourceRepo ?? 'Source'"
                 :target-label="candidate.repo"
+                :path-label="pathLabel"
               />
             </div>
           </li>

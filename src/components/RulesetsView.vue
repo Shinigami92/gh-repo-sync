@@ -15,16 +15,17 @@ import {
 import ItemMatrix from './ItemMatrix.vue';
 import SyncDialog from './SyncDialog.vue';
 
-const { repos, reference, requireToken } = useRepos();
+const { reference, requireToken } = useRepos();
 
-const { rows, loadedRepos, dialog, dialogRow, open, refreshChanged } = useMatrix<Ruleset>(
-  'rulesets',
-  (snapshot) =>
-    snapshot.rulesets.data === undefined
-      ? null
-      : new Map(snapshot.rulesets.data.map((r) => [rulesetKey(r), r])),
-  rulesetComparable,
-);
+const { rows, loadedRepos, visibleRepos, hiddenRepos, dialog, dialogRow, open, refreshChanged } =
+  useMatrix<Ruleset>(
+    'rulesets',
+    (snapshot) =>
+      snapshot.rulesets.data === undefined
+        ? null
+        : new Map(snapshot.rulesets.data.map((r) => [rulesetKey(r), r])),
+    rulesetComparable,
+  );
 
 function anyValue(row: MatrixRow<Ruleset>): Ruleset | undefined {
   return Object.values(row.values).find((v) => v !== undefined);
@@ -70,18 +71,20 @@ const ENFORCEMENT_CLASS: Readonly<Record<string, string>> = {
 
 <template>
   <div class="space-y-4">
-    <p class="muted text-sm">
-      Repository rulesets are matched by name. Rulesets inherited from an organization or enterprise
-      are shown for comparison but can only be changed where they are defined.
-    </p>
     <ItemMatrix
-      :repos="repos"
+      :repos="visibleRepos"
+      :hidden-repos="hiddenRepos"
       :reference="reference"
       :rows="sortedRows"
       :group-of="groupOf"
       :is-readonly="isInherited"
+      empty-text="None of the fetched repositories has a ruleset."
       @open="open"
     >
+      <template #description>
+        Repository rulesets are matched by name. Rulesets inherited from an organization or
+        enterprise are shown for comparison but can only be changed where they are defined.
+      </template>
       <template #label="{ row }">
         <div class="flex min-w-0 items-center gap-2">
           <span class="truncate font-medium">{{ anyValue(row)?.name ?? row.key }}</span>
