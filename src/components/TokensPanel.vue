@@ -4,6 +4,7 @@ import { useRepos } from '../composables/useRepos';
 import { DEFAULT_OWNER, useVault } from '../composables/useVault';
 import { getAuthenticatedUser } from '../lib/github';
 import { maskToken, newTokenUrl, ownersOf, REQUIRED_PERMISSIONS } from '../lib/token';
+import SecretInput from './SecretInput.vue';
 
 const vault = useVault();
 const { repos, refreshForToken } = useRepos();
@@ -102,7 +103,7 @@ async function remove(entryOwner: string): Promise<void> {
         </p>
       </div>
 
-      <form class="card space-y-3" @submit.prevent="save">
+      <form class="card space-y-3" autocomplete="off" @submit.prevent="save">
         <h3 class="font-semibold">Add or replace a token</h3>
         <label class="block space-y-1">
           <span class="text-sm font-medium">Owner (user or organization)</span>
@@ -112,6 +113,11 @@ async function remove(entryOwner: string): Promise<void> {
             list="token-owners"
             placeholder="Leave empty to use it for every owner without its own token"
             autocomplete="off"
+            name="token-owner"
+            data-1p-ignore
+            data-lpignore="true"
+            data-bwignore
+            data-form-type="other"
           />
           <datalist id="token-owners">
             <option v-for="o in ownersOf(repos)" :key="o" :value="o" />
@@ -119,14 +125,7 @@ async function remove(entryOwner: string): Promise<void> {
         </label>
         <label class="block space-y-1">
           <span class="text-sm font-medium">Fine-grained personal access token</span>
-          <input
-            v-model="token"
-            class="input font-mono"
-            type="password"
-            placeholder="github_pat_…"
-            autocomplete="off"
-            required
-          />
+          <SecretInput v-model="token" placeholder="github_pat_…" required />
         </label>
         <p v-if="error" class="text-sm text-red-600 dark:text-red-400">{{ error }}</p>
         <button class="btn btn-primary" type="submit" :disabled="busy || !token.trim()">

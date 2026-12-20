@@ -5,6 +5,7 @@ import { diff } from '../lib/compare';
 import type { ApplyContext } from '../lib/matrix';
 import { plural } from '../lib/text';
 import DiffTable from './DiffTable.vue';
+import SecretInput from './SecretInput.vue';
 
 type Action = 'create' | 'update' | 'none';
 
@@ -268,12 +269,9 @@ onMounted(() => dialog.value?.showModal());
 
         <div v-if="!readonly && source !== undefined && secretFor?.(source)" class="space-y-1">
           <label class="block text-sm font-medium" for="sync-secret">Webhook secret</label>
-          <input
-            id="sync-secret"
+          <SecretInput
             v-model="secret"
-            class="input font-mono"
-            type="password"
-            autocomplete="off"
+            input-id="sync-secret"
             placeholder="GitHub never reveals secrets — enter it to set it on the targets"
           />
           <p class="muted text-xs">
