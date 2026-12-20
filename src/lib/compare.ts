@@ -31,7 +31,31 @@ export function canonicalize(value: unknown): unknown {
   return value;
 }
 
-/** Flatten a value into a map of `a.b[0].c` style paths to leaf values. */
+/** Fields that identify an element in a list of objects, in order of preference. */
+const IDENTITY_FIELDS = ['context', 'name', 'path', 'tool', 'ref', 'id'] as const;
+
+function isPrimitive(value: unknown): value is string | number | boolean | null {
+  return value === null || ['string', 'number', 'boolean'].includes(typeof value);
+}
+
+/** The field that uniquely identifies every element of a list of objects, if there is one. */
+function identityField(items: ReadonlyArray<unknown>): string | null {
+  return (
+    IDENTITY_FIELDS.find((field) => {
+      const ids = items.map((item) => (isPlainObject(item) ? item[field] : undefined));
+      return ids.every((id) => isPrimitive(id) && id !== null) && new Set(ids).size === ids.length;
+    }) ?? null
+  );
+}
+
+/**
+ * Flatten a value into a map of `a.b[x].c` style paths to leaf values.
+ *
+ * Lists are treated as sets so that differences read naturally: a list of
+ * primitives becomes `list[value] = true`, a list of objects with an identifying
+ * field (e.g. status checks by `context`) becomes `list[context].field = …`.
+ * Other lists fall back to positional `list[0]` paths.
+ */
 export function flatten(value: unknown): Map<string, unknown> {
   const out = new Map<string, unknown>();
   const walk = (current: unknown, prefix: string): void => {
@@ -41,9 +65,27 @@ export function flatten(value: unknown): Map<string, unknown> {
     if (Array.isArray(current)) {
       if (current.length === 0) {
         out.set(prefix, []);
+        return;
       }
+      if (current.every((item) => isPrimitive(item))) {
+        for (const item of current) {
+          out.set(`${prefix}[${String(item)}]`, true);
+        }
+        return;
+      }
+      const field = identityField(current);
       for (const [index, item] of current.entries()) {
-        walk(item, `${prefix}[${index}]`);
+        if (field !== null && isPlainObject(item)) {
+          const { [field]: id, ...rest } = item;
+          const path = `${prefix}[${String(id)}]`;
+          if (Object.keys(rest).length === 0) {
+            out.set(path, true);
+          } else {
+            walk(rest, path);
+          }
+        } else {
+          walk(item, `${prefix}[${index}]`);
+        }
       }
       return;
     }
