@@ -1,0 +1,158 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import { useRepos } from '../composables/useRepos';
+import { DEFAULT_OWNER, useVault } from '../composables/useVault';
+import { getAuthenticatedUser } from '../lib/github';
+import { maskToken, newTokenUrl, ownersOf, REQUIRED_PERMISSIONS } from '../lib/token';
+
+const vault = useVault();
+const { repos, refreshForToken } = useRepos();
+
+const owner = ref('');
+const token = ref('');
+const busy = ref(false);
+const error = ref<string | null>(null);
+
+const uncoveredOwners = computed(() =>
+  ownersOf(repos.value).filter((o) => vault.tokenFor(o) === null),
+);
+
+async function save(): Promise<void> {
+  error.value = null;
+  busy.value = true;
+  try {
+    const value = token.value.trim();
+    const user = await getAuthenticatedUser(value);
+    const entryOwner = owner.value.trim().toLowerCase() || DEFAULT_OWNER;
+    await vault.setToken({ owner: entryOwner, token: value, login: user.login });
+    void refreshForToken(entryOwner);
+    owner.value = '';
+    token.value = '';
+  } catch (error_) {
+    error.value = `Token check failed: ${error_ instanceof Error ? error_.message : String(error_)}`;
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function remove(entryOwner: string): Promise<void> {
+  if (confirm(`Remove the token for "${entryOwner}"?`)) {
+    await vault.removeToken(entryOwner);
+  }
+}
+</script>
+
+<template>
+  <div class="grid gap-6 lg:grid-cols-[1fr_24rem]">
+    <section class="space-y-4">
+      <div class="card">
+        <h2 class="mb-3 flex items-center gap-2 font-semibold">
+          <span class="i-lucide-key-round" /> Tokens
+        </h2>
+        <p v-if="vault.tokens.value.length === 0" class="muted text-sm">No tokens yet.</p>
+        <table v-else class="w-full text-sm">
+          <thead class="muted text-left text-xs uppercase">
+            <tr>
+              <th class="py-1 pr-3">Owner</th>
+              <th class="py-1 pr-3">User</th>
+              <th class="py-1 pr-3">Token</th>
+              <th class="py-1 pr-3">Added</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="entry in vault.tokens.value"
+              :key="entry.owner"
+              class="border-t border-zinc-100 dark:border-zinc-800"
+            >
+              <td class="py-2 pr-3 font-medium">
+                {{ entry.owner === DEFAULT_OWNER ? 'Default (all other owners)' : entry.owner }}
+              </td>
+              <td class="py-2 pr-3">{{ entry.login ?? '—' }}</td>
+              <td class="py-2 pr-3"><code class="code">{{ maskToken(entry.token) }}</code></td>
+              <td class="muted py-2 pr-3">{{ new Date(entry.addedAt).toLocaleDateString() }}</td>
+              <td class="py-2 text-right">
+                <button class="btn btn-sm btn-danger" type="button" @click="remove(entry.owner)">
+                  <span class="i-lucide-trash-2" />
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <p
+          v-if="uncoveredOwners.length > 0"
+          class="mt-3 flex items-start gap-1.5 text-sm text-amber-700 dark:text-amber-400"
+        >
+          <span class="i-lucide-triangle-alert mt-0.5" />
+          <span>No token for: {{ uncoveredOwners.join(', ') }}</span>
+        </p>
+      </div>
+
+      <form class="card space-y-3" @submit.prevent="save">
+        <h3 class="font-semibold">Add or replace a token</h3>
+        <label class="block space-y-1">
+          <span class="text-sm font-medium">Owner (user or organization)</span>
+          <input
+            v-model="owner"
+            class="input"
+            list="token-owners"
+            placeholder="Leave empty to use it for every owner without its own token"
+            autocomplete="off"
+          />
+          <datalist id="token-owners">
+            <option v-for="o in ownersOf(repos)" :key="o" :value="o" />
+          </datalist>
+        </label>
+        <label class="block space-y-1">
+          <span class="text-sm font-medium">Fine-grained personal access token</span>
+          <input
+            v-model="token"
+            class="input font-mono"
+            type="password"
+            placeholder="github_pat_…"
+            autocomplete="off"
+            required
+          />
+        </label>
+        <p v-if="error" class="text-sm text-red-600 dark:text-red-400">{{ error }}</p>
+        <button class="btn btn-primary" type="submit" :disabled="busy || !token.trim()">
+          <span :class="busy ? 'i-lucide-loader-circle animate-spin' : 'i-lucide-save'" />
+          Verify &amp; save
+        </button>
+      </form>
+    </section>
+
+    <aside class="card h-fit space-y-3 text-sm">
+      <h3 class="font-semibold">Creating a token</h3>
+      <p class="muted">
+        A fine-grained token belongs to exactly one resource owner. To work with repositories of
+        several users or organizations, add one token per owner. Organizations may need to approve
+        the token first.
+      </p>
+      <p class="font-medium">Repository permissions:</p>
+      <ul class="space-y-1">
+        <li v-for="p in REQUIRED_PERMISSIONS" :key="p.name">
+          <span class="font-medium">{{ p.name }}</span>: {{ p.access }}
+          <span class="muted">({{ p.reason }})</span>
+        </li>
+      </ul>
+      <p class="muted">Read-only access is enough to compare; write access is needed to sync.</p>
+      <div class="flex flex-wrap gap-2">
+        <a class="btn btn-sm" :href="newTokenUrl()" target="_blank" rel="noopener noreferrer">
+          <span class="i-lucide-external-link" /> New token
+        </a>
+        <a
+          v-for="o in uncoveredOwners"
+          :key="o"
+          class="btn btn-sm"
+          :href="newTokenUrl(o)"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <span class="i-lucide-external-link" /> for {{ o }}
+        </a>
+      </div>
+    </aside>
+  </div>
+</template>
