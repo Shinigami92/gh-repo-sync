@@ -4,9 +4,11 @@ import { useReorder } from '../composables/useReorder';
 import type { RepoSnapshot, Section } from '../composables/useRepos';
 import { useRepos } from '../composables/useRepos';
 import { DEFAULT_OWNER, useVault } from '../composables/useVault';
+import { matchesFilter, useViewOptions } from '../composables/useViewOptions';
 import { ownerOf } from '../lib/compare';
 import { timeAgo } from '../lib/text';
 import { ownersOf } from '../lib/token';
+import ImportRepos from './ImportRepos.vue';
 
 const emit = defineEmits<{ goToTokens: [] }>();
 
@@ -22,7 +24,11 @@ const {
   placeRepo,
   refreshRepo,
   refreshAll,
+  refreshMany,
 } = useRepos();
+
+const view = useViewOptions();
+const shownRepos = computed(() => repos.value.filter((r) => matchesFilter(r, view.value.filter)));
 
 const reorder = useReorder(() => repos.value, placeRepo, 'y');
 /** Rows only become draggable while the grip handle is held, so text stays selectable. */
@@ -50,9 +56,7 @@ function add(): void {
   const result = addRepos(input.value);
   invalid.value = result.invalid;
   input.value = result.invalid.join('\n');
-  for (const repo of result.added) {
-    void refreshRepo(repo);
-  }
+  void refreshMany(result.added);
 }
 
 async function refreshEverything(): Promise<void> {
@@ -104,25 +108,28 @@ const SECTIONS: ReadonlyArray<{ key: keyof Omit<RepoSnapshot, 'fetchedAt'>; labe
 
 <template>
   <div class="space-y-6">
-    <form class="card space-y-3" @submit.prevent="add">
-      <h2 class="flex items-center gap-2 font-semibold">
-        <span class="i-lucide-folder-plus" /> Add repositories
-      </h2>
-      <textarea
-        v-model="input"
-        class="input min-h-20 font-mono"
-        placeholder="owner/repo or https://github.com/owner/repo — separate several with spaces, commas or new lines"
-        spellcheck="false"
-        @keydown.enter.ctrl.prevent="add"
-        @keydown.enter.meta.prevent="add"
-      />
-      <p v-if="invalid.length > 0" class="text-sm text-red-600 dark:text-red-400">
-        Not a repository: {{ invalid.join(', ') }}
-      </p>
-      <button class="btn btn-primary" type="submit" :disabled="!input.trim()">
-        <span class="i-lucide-plus" /> Add
-      </button>
-    </form>
+    <div class="card space-y-3">
+      <form class="space-y-3" @submit.prevent="add">
+        <h2 class="flex items-center gap-2 font-semibold">
+          <span class="i-lucide-folder-plus" /> Add repositories
+        </h2>
+        <textarea
+          v-model="input"
+          class="input min-h-20 font-mono"
+          placeholder="owner/repo or https://github.com/owner/repo — separate several with spaces, commas or new lines"
+          spellcheck="false"
+          @keydown.enter.ctrl.prevent="add"
+          @keydown.enter.meta.prevent="add"
+        />
+        <p v-if="invalid.length > 0" class="text-sm text-red-600 dark:text-red-400">
+          Not a repository: {{ invalid.join(', ') }}
+        </p>
+        <button class="btn btn-primary" type="submit" :disabled="!input.trim()">
+          <span class="i-lucide-plus" /> Add
+        </button>
+      </form>
+      <ImportRepos />
+    </div>
 
     <section class="card">
       <div class="mb-3 flex flex-wrap items-center gap-2">
@@ -130,6 +137,19 @@ const SECTIONS: ReadonlyArray<{ key: keyof Omit<RepoSnapshot, 'fetchedAt'>; labe
           <span class="i-lucide-folder-git-2" /> Repositories
           <span class="muted text-sm font-normal">({{ repos.length }})</span>
         </h2>
+        <label v-if="repos.length > 5" class="relative ml-2 w-64">
+          <span class="i-lucide-search muted absolute left-2.5 top-1/2 -translate-y-1/2" />
+          <input
+            v-model="view.filter"
+            type="search"
+            class="input py-1 pl-8"
+            placeholder="Filter, e.g. hsml-lab"
+            aria-label="Filter repositories"
+          />
+        </label>
+        <span v-if="view.filter.trim() !== ''" class="muted text-xs">
+          {{ shownRepos.length }} shown · also applies to the comparison tabs
+        </span>
         <button
           class="btn btn-sm ml-auto"
           type="button"
@@ -181,7 +201,7 @@ const SECTIONS: ReadonlyArray<{ key: keyof Omit<RepoSnapshot, 'fetchedAt'>; labe
           </thead>
           <tbody>
             <tr
-              v-for="(repo, index) in repos"
+              v-for="repo in shownRepos"
               :key="repo"
               class="border-t border-zinc-100 dark:border-zinc-800"
               :class="{
@@ -267,7 +287,7 @@ const SECTIONS: ReadonlyArray<{ key: keyof Omit<RepoSnapshot, 'fetchedAt'>; labe
                   class="btn btn-sm ml-1"
                   type="button"
                   title="Move up"
-                  :disabled="index === 0"
+                  :disabled="repos.indexOf(repo) === 0"
                   @click="moveRepo(repo, -1)"
                 >
                   <span class="i-lucide-arrow-up" />
@@ -276,7 +296,7 @@ const SECTIONS: ReadonlyArray<{ key: keyof Omit<RepoSnapshot, 'fetchedAt'>; labe
                   class="btn btn-sm ml-1"
                   type="button"
                   title="Move down"
-                  :disabled="index === repos.length - 1"
+                  :disabled="repos.indexOf(repo) === repos.length - 1"
                   @click="moveRepo(repo, 1)"
                 >
                   <span class="i-lucide-arrow-down" />

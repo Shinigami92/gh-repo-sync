@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue';
 import { useMatrix } from '../composables/useMatrix';
 import { useRepos } from '../composables/useRepos';
-import { diff, getPath } from '../lib/compare';
+import { diff, formatValue, getPath } from '../lib/compare';
 import type { Repository } from '../lib/github';
 import { updateRepository } from '../lib/github';
 import type { ApplyContext, CellStatus, MatrixRow } from '../lib/matrix';
@@ -126,6 +126,7 @@ function display(value: unknown): { icon?: string; text?: string } {
     <ItemMatrix
       :repos="visibleRepos"
       :hidden-repos="hiddenRepos"
+      :describe="formatValue"
       :reference="reference"
       :rows="sortedRows"
       :group-of="(row) => definitionOf(row)?.section ?? ''"
@@ -149,7 +150,7 @@ function display(value: unknown): { icon?: string; text?: string } {
       <template #label="{ row }">
         <div class="text-sm">{{ definitionOf(row)?.label ?? row.key }}</div>
       </template>
-      <template #cell="{ row, repo }">
+      <template #cell="{ row, repo, compact }">
         <span
           v-if="row.statuses[repo] === 'error' || row.statuses[repo] === 'unknown'"
           :class="
@@ -164,6 +165,14 @@ function display(value: unknown): { icon?: string; text?: string } {
           :class="STATUS_CELL[row.statuses[repo] ?? 'unknown'] ?? ''"
         >
           <span v-if="display(row.values[repo]).icon" :class="display(row.values[repo]).icon" />
+          <span
+            v-else-if="compact"
+            :class="
+              row.statuses[repo] === 'same' || row.statuses[repo] === 'reference'
+                ? 'i-lucide-equal'
+                : 'i-lucide-equal-not'
+            "
+          />
           <template v-else>{{ display(row.values[repo]).text }}</template>
         </span>
       </template>

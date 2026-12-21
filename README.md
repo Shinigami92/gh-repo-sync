@@ -8,7 +8,8 @@ There is no backend. Everything (your tokens, the repository list and the fetche
 
 ## Features
 
-- Register any number of repositories (`owner/repo` or GitHub URLs, several at once) and pick one as the **reference**.
+- Register any number of repositories (`owner/repo` or GitHub URLs, several at once, or pick them from a user's or organization's repository list) and pick one as the **reference**. Reorder them by drag and drop.
+- Built for many repositories: filter by name or owner, show only differences, and switch to a compact view with status icons.
 - **Settings**: merge options, commit message defaults, features (issues, wiki, …) and security settings side by side, with differences highlighted. Sync a single setting or all settings at once.
 - **Webhooks**: matched by payload URL; compares events, active state, content type, SSL verification and whether a secret is set. Create, update or delete webhooks in other repositories.
 - **Rulesets**: repository rulesets are matched by name and compared rule by rule (list order is ignored). Create, update or delete rulesets in other repositories. Rulesets inherited from organizations are shown read-only.

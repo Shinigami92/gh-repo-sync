@@ -103,6 +103,19 @@ const candidates = computed<Candidate[]>(() => {
 const selected = ref<Set<string>>(new Set());
 const expanded = ref<Set<string>>(new Set());
 const results = ref<Record<string, Result>>({});
+/** In-sync repositories are collapsed by default, so long lists stay focused. */
+const showInSync = ref(false);
+const inSyncCount = computed(
+  () =>
+    candidates.value.filter((c) => c.action === 'none' && results.value[c.repo] === undefined)
+      .length,
+);
+const listedCandidates = computed(() =>
+  showInSync.value
+    ? candidates.value
+    : candidates.value.filter((c) => c.action !== 'none' || results.value[c.repo] !== undefined),
+);
+
 const secret = ref('');
 const busy = ref(false);
 
@@ -287,7 +300,7 @@ onMounted(() => dialog.value?.showModal());
 
         <ul class="space-y-2">
           <li
-            v-for="candidate in candidates"
+            v-for="candidate in listedCandidates"
             :key="candidate.repo"
             class="rounded-md border border-zinc-200 dark:border-zinc-800"
           >
@@ -378,6 +391,16 @@ onMounted(() => dialog.value?.showModal());
             </div>
           </li>
         </ul>
+        <button
+          v-if="inSyncCount > 0"
+          class="muted flex items-center gap-1.5 text-sm underline"
+          type="button"
+          @click="showInSync = !showInSync"
+        >
+          <span :class="showInSync ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'" />
+          {{ showInSync ? 'Hide' : 'Show' }}
+          {{ plural(inSyncCount, 'repository', 'repositories') }} already in sync
+        </button>
       </div>
 
       <footer

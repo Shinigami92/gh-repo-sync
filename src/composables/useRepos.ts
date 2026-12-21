@@ -249,6 +249,7 @@ export function useRepos() {
     placeRepo,
     refreshRepo,
     refreshAll,
+    refreshMany,
     refreshForToken,
     requireToken,
     canWrite,
