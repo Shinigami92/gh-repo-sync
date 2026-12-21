@@ -1,21 +1,42 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useMatrix } from '../composables/useMatrix';
 import { useRepos } from '../composables/useRepos';
 import type { Ruleset } from '../lib/github';
 import { createRuleset, deleteRuleset, updateRuleset } from '../lib/github';
+import { parseJson } from '../lib/json';
 import type { ApplyContext, MatrixRow } from '../lib/matrix';
+import type { RulesetPart } from '../lib/rulesets';
 import {
+  DEFAULT_SKIPPED_PARTS,
   isRepositoryRuleset,
   rulesetComparable,
   rulesetInput,
   rulesetKey,
+  rulesetPartLabel,
+  rulesetParts,
   rulesetWarnings,
 } from '../lib/rulesets';
 import ItemMatrix from './ItemMatrix.vue';
 import SyncDialog from './SyncDialog.vue';
 
 const { reference, requireToken } = useRepos();
+
+const SKIPPED_STORAGE_KEY = 'gh-repo-sync:ruleset-skipped-parts';
+
+function loadSkipped(): RulesetPart[] {
+  const raw = localStorage.getItem(SKIPPED_STORAGE_KEY);
+  return raw === null ? [...DEFAULT_SKIPPED_PARTS] : parseJson<RulesetPart[]>(raw);
+}
+
+/** Ruleset parts that are neither compared nor synced. */
+const skipped = ref<RulesetPart[]>(loadSkipped());
+const skippedSet = computed(() => new Set(skipped.value));
+watch(skipped, (value) => {
+  localStorage.setItem(SKIPPED_STORAGE_KEY, JSON.stringify(value));
+});
+
+const comparable = (ruleset: Ruleset): unknown => rulesetComparable(ruleset, skipped.value);
 
 const { rows, loadedRepos, visibleRepos, hiddenRepos, dialog, dialogRow, open, refreshChanged } =
   useMatrix<Ruleset>(
@@ -24,8 +45,14 @@ const { rows, loadedRepos, visibleRepos, hiddenRepos, dialog, dialogRow, open, r
       snapshot.rulesets.data === undefined
         ? null
         : new Map(snapshot.rulesets.data.map((r) => [rulesetKey(r), r])),
-    rulesetComparable,
+    comparable,
   );
+
+const dialogParts = computed(() =>
+  rulesetParts(
+    Object.values(dialogRow.value?.values ?? {}).filter((v): v is Ruleset => v !== undefined),
+  ),
+);
 
 function anyValue(row: MatrixRow<Ruleset>): Ruleset | undefined {
   return Object.values(row.values).find((v) => v !== undefined);
@@ -49,7 +76,7 @@ const dialogInherited = computed(() =>
 
 async function apply({ source, targetRepo, target }: ApplyContext<Ruleset>): Promise<void> {
   const token = requireToken(targetRepo);
-  const input = rulesetInput(source);
+  const input = rulesetInput(source, target, skipped.value);
   await (target
     ? updateRuleset(token, targetRepo, target.id, input)
     : createRuleset(token, targetRepo, input));
@@ -84,6 +111,11 @@ const ENFORCEMENT_CLASS: Readonly<Record<string, string>> = {
       <template #description>
         Repository rulesets are matched by name. Rulesets inherited from an organization or
         enterprise are shown for comparison but can only be changed where they are defined.
+        <span v-if="skipped.length > 0" class="block">
+          <span class="i-lucide-filter" /> Not compared or synced:
+          {{ skipped.map((part) => rulesetPartLabel(part)).join(', ') }} — change this in a
+          ruleset's dialog.
+        </span>
       </template>
       <template #label="{ row }">
         <div class="flex min-w-0 items-center gap-2">
@@ -115,7 +147,7 @@ const ENFORCEMENT_CLASS: Readonly<Record<string, string>> = {
       :values="dialogRow?.values ?? {}"
       :initial-source="dialog.initialSource"
       :initial-targets="dialog.initialTargets"
-      :comparable="rulesetComparable"
+      :comparable="comparable"
       :readonly="dialogInherited"
       readonly-reason="This ruleset is inherited and can only be changed where it is defined."
       :warnings="rulesetWarnings"
@@ -125,6 +157,32 @@ const ENFORCEMENT_CLASS: Readonly<Record<string, string>> = {
       @close="dialog = null"
     >
       <template #details="{ source, sourceRepo }">
+        <fieldset v-if="!dialogInherited" class="space-y-1 text-sm">
+          <legend class="font-medium">Compare and sync these parts</legend>
+          <p class="muted text-xs">
+            Unticked parts keep the target's current value. Required status checks name each
+            repository's own CI jobs, so they are unticked by default. Applies to all rulesets.
+          </p>
+          <div class="flex flex-wrap gap-x-4 gap-y-1 pt-1">
+            <label
+              v-for="part in dialogParts"
+              :key="part"
+              class="flex cursor-pointer items-center gap-1.5"
+            >
+              <input
+                type="checkbox"
+                class="accent-emerald-600"
+                :checked="!skippedSet.has(part)"
+                @change="
+                  skipped = skippedSet.has(part)
+                    ? skipped.filter((p) => p !== part)
+                    : [...skipped, part]
+                "
+              />
+              {{ rulesetPartLabel(part) }}
+            </label>
+          </div>
+        </fieldset>
         <details class="text-sm">
           <summary class="cursor-pointer font-medium">Ruleset JSON from {{ sourceRepo }}</summary>
           <pre

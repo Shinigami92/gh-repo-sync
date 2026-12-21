@@ -34,7 +34,17 @@ type Row =
 const rows = computed<Row[]>(() => {
   const result: Row[] = [];
   const sets = new Map<string, { onlySource: string[]; onlyTarget: string[] }>();
+  // Fields of list elements that only one side has are covered by the "+ x" chip.
+  const oneSided = props.entries
+    .filter(
+      (e) =>
+        MEMBER_PATTERN.test(e.path) && (e.reference === undefined) !== (e.target === undefined),
+    )
+    .map((e) => `${e.path}.`);
   for (const entry of props.entries) {
+    if (oneSided.some((prefix) => entry.path.startsWith(prefix))) {
+      continue;
+    }
     const match = entry.path.match(MEMBER_PATTERN);
     const isMembership =
       match !== null &&

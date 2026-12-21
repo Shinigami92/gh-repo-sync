@@ -53,7 +53,8 @@ function identityField(items: ReadonlyArray<unknown>): string | null {
  *
  * Lists are treated as sets so that differences read naturally: a list of
  * primitives becomes `list[value] = true`, a list of objects with an identifying
- * field (e.g. status checks by `context`) becomes `list[context].field = …`.
+ * field (e.g. status checks by `context`) becomes `list[context] = true` plus
+ * `list[context].field = …`.
  * Other lists fall back to positional `list[0]` paths.
  */
 export function flatten(value: unknown): Map<string, unknown> {
@@ -78,11 +79,9 @@ export function flatten(value: unknown): Map<string, unknown> {
         if (field !== null && isPlainObject(item)) {
           const { [field]: id, ...rest } = item;
           const path = `${prefix}[${String(id)}]`;
-          if (Object.keys(rest).length === 0) {
-            out.set(path, true);
-          } else {
-            walk(rest, path);
-          }
+          // Membership marker, so a missing element reads as one difference.
+          out.set(path, true);
+          walk(rest, path);
         } else {
           walk(item, `${prefix}[${index}]`);
         }
