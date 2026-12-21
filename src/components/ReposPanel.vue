@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref } from 'vue';
+import { useReorder } from '../composables/useReorder';
 import type { RepoSnapshot, Section } from '../composables/useRepos';
 import { useRepos } from '../composables/useRepos';
 import { DEFAULT_OWNER, useVault } from '../composables/useVault';
@@ -18,9 +19,14 @@ const {
   addRepos,
   removeRepo,
   moveRepo,
+  placeRepo,
   refreshRepo,
   refreshAll,
 } = useRepos();
+
+const reorder = useReorder(() => repos.value, placeRepo, 'y');
+/** Rows only become draggable while the grip handle is held, so text stays selectable. */
+const dragHandle = ref<string | null>(null);
 
 const input = ref('');
 /** Ticks so relative "fetched" times stay current. */
@@ -159,6 +165,7 @@ const SECTIONS: ReadonlyArray<{ key: keyof Omit<RepoSnapshot, 'fetchedAt'>; labe
         <table class="w-full text-sm">
           <thead class="muted text-left text-xs uppercase">
             <tr>
+              <th class="w-6" aria-label="Drag to reorder" />
               <th
                 class="py-1 pr-3"
                 title="Reference repository other repositories are compared with"
@@ -177,7 +184,28 @@ const SECTIONS: ReadonlyArray<{ key: keyof Omit<RepoSnapshot, 'fetchedAt'>; labe
               v-for="(repo, index) in repos"
               :key="repo"
               class="border-t border-zinc-100 dark:border-zinc-800"
+              :class="{
+                'opacity-40': reorder.dragged.value === repo,
+                'shadow-[inset_0_2px_0_0_#10b981]': reorder.sideOf(repo) === 'before',
+                'shadow-[inset_0_-2px_0_0_#10b981]': reorder.sideOf(repo) === 'after',
+              }"
+              :draggable="dragHandle === repo"
+              @dragstart="reorder.start($event, repo)"
+              @dragover="reorder.over($event, repo)"
+              @drop="reorder.drop($event)"
+              @dragend="
+                reorder.end();
+                dragHandle = null;
+              "
             >
+              <td class="py-2">
+                <span
+                  class="i-lucide-grip-vertical muted block cursor-grab active:cursor-grabbing"
+                  title="Drag to reorder"
+                  @mousedown="dragHandle = repo"
+                  @mouseup="dragHandle = null"
+                />
+              </td>
               <td class="py-2 pr-3">
                 <input
                   v-model="reference"

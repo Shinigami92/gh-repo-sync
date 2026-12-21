@@ -1,5 +1,6 @@
 <script setup lang="ts" generic="T">
 import { computed, ref } from 'vue';
+import { useReorder } from '../composables/useReorder';
 import { useRepos } from '../composables/useRepos';
 import type { CellStatus, MatrixRow } from '../lib/matrix';
 import { STATUS_META } from '../lib/matrix';
@@ -26,7 +27,21 @@ defineSlots<{
   description?(props: Record<string, never>): unknown;
 }>();
 
-const { reference: referenceRepo, canWrite } = useRepos();
+const { reference: referenceRepo, canWrite, repos: allRepos, placeRepo } = useRepos();
+
+/**
+ * Columns are reordered in the full repository list (which also contains
+ * hidden repositories), so drop positions are translated to that list.
+ */
+const reorder = useReorder(
+  () => props.repos,
+  (repo, index) => {
+    const anchor = props.repos.filter((r) => r !== repo)[index];
+    const others = allRepos.value.filter((r) => r !== repo);
+    placeRepo(repo, anchor === undefined ? others.length : others.indexOf(anchor));
+  },
+  'x',
+);
 const onlyDifferences = ref(false);
 
 const OUT_OF_SYNC: ReadonlySet<CellStatus> = new Set(['different', 'missing']);
@@ -117,12 +132,28 @@ function shortName(repo: string): { owner: string; name: string } {
               v-for="repo in repos"
               :key="repo"
               class="min-w-24 px-1 py-1 text-center align-bottom text-xs font-normal"
-              :class="repo === reference ? 'bg-amber-50 dark:bg-amber-950/40' : ''"
+              :class="[
+                repo === reference ? 'bg-amber-50 dark:bg-amber-950/40' : '',
+                {
+                  'opacity-40': reorder.dragged.value === repo,
+                  'shadow-[inset_2px_0_0_0_#10b981]': reorder.sideOf(repo) === 'before',
+                  'shadow-[inset_-2px_0_0_0_#10b981]': reorder.sideOf(repo) === 'after',
+                },
+              ]"
+              draggable="true"
+              @dragstart="reorder.start($event, repo)"
+              @dragover="reorder.over($event, repo)"
+              @drop="reorder.drop($event)"
+              @dragend="reorder.end()"
             >
               <button
                 type="button"
                 class="w-full rounded px-1 py-1 hover:bg-zinc-100 dark:hover:bg-zinc-800"
-                :title="repo === reference ? `${repo} (reference)` : `Use ${repo} as reference`"
+                :title="
+                  repo === reference
+                    ? `${repo} (reference) — drag to reorder`
+                    : `Use ${repo} as reference — drag to reorder`
+                "
                 @click="referenceRepo = repo"
               >
                 <span class="muted block">{{ shortName(repo).owner }}</span>

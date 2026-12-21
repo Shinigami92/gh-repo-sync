@@ -114,7 +114,16 @@ function moveRepo(repo: string, offset: -1 | 1): void {
   repos.value = next;
 }
 
-/** The token to use for a repository, or an error if none is configured. */
+/** Move `repo` to position `index` of the list. */
+function placeRepo(repo: string, index: number): void {
+  const rest = repos.value.filter((r) => r !== repo);
+  if (rest.length === repos.value.length) {
+    return;
+  }
+  rest.splice(Math.max(0, Math.min(index, rest.length)), 0, repo);
+  repos.value = rest;
+}
+
 /** Whether changes may be written to `repo` (its token exists and is not read-only). */
 function canWrite(repo: string): boolean {
   return vault.canWrite(ownerOf(repo));
@@ -237,6 +246,7 @@ export function useRepos() {
     addRepos,
     removeRepo,
     moveRepo,
+    placeRepo,
     refreshRepo,
     refreshAll,
     refreshForToken,
