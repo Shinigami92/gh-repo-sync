@@ -26,6 +26,8 @@ Use [fine-grained personal access tokens](https://github.com/settings/personal-a
 
 Read-only access is enough to compare. A fine-grained token belongs to **one resource owner** (user or organization), so add one token per owner; a token added without an owner is used as the default for all other owners. Organizations may have to approve fine-grained tokens first.
 
+Fine-grained tokens can only target your own account and organizations you are a **member** of. For repositories where you are an outside collaborator (e.g. admin of a single repository of an organization), GitHub answers “Cannot find the specified resource owner”; use a [classic token](https://github.com/settings/tokens/new?scopes=repo,admin:repo_hook&description=gh-repo-sync) with the `repo` and `admin:repo_hook` scopes instead and save it for that owner. A classic token can access every repository you can access, so give it a short expiration.
+
 ## Security
 
 - Tokens are encrypted with AES-GCM-256. The key is derived from your passphrase with PBKDF2-SHA256 (600 000 iterations) and is kept in memory only, as a non-extractable `CryptoKey`.

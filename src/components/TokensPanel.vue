@@ -3,7 +3,14 @@ import { computed, ref } from 'vue';
 import { useRepos } from '../composables/useRepos';
 import { DEFAULT_OWNER, useVault } from '../composables/useVault';
 import { getAuthenticatedUser } from '../lib/github';
-import { maskToken, newTokenUrl, ownersOf, REQUIRED_PERMISSIONS } from '../lib/token';
+import {
+  CLASSIC_SCOPES,
+  maskToken,
+  newClassicTokenUrl,
+  newTokenUrl,
+  ownersOf,
+  REQUIRED_PERMISSIONS,
+} from '../lib/token';
 import SecretInput from './SecretInput.vue';
 
 const vault = useVault();
@@ -165,6 +172,38 @@ async function remove(entryOwner: string): Promise<void> {
           <span class="i-lucide-external-link" /> for {{ o }}
         </a>
       </div>
+
+      <details class="border-t border-zinc-200 pt-3 dark:border-zinc-800">
+        <summary class="cursor-pointer font-medium">
+          GitHub says “Cannot find the specified resource owner”?
+        </summary>
+        <div class="mt-2 space-y-2">
+          <p class="muted">
+            Fine-grained tokens can only target your own account and organizations you are a
+            <em>member</em> of. If you are an outside collaborator (e.g. admin of a single
+            repository), use a classic token with the scopes
+            <code v-for="scope in CLASSIC_SCOPES" :key="scope" class="code mr-1">{{ scope }}</code>
+            instead and save it for that owner here.
+          </p>
+          <p class="text-amber-700 dark:text-amber-400">
+            <span class="i-lucide-triangle-alert" /> A classic token can access every repository you
+            can access, so give it a short expiration.
+          </p>
+          <div class="flex flex-wrap gap-2">
+            <a
+              v-for="o in uncoveredOwners.length > 0 ? uncoveredOwners : ['']"
+              :key="o"
+              class="btn btn-sm"
+              :href="newClassicTokenUrl(o)"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span class="i-lucide-external-link" />
+              {{ o === '' ? 'New classic token' : `classic for ${o}` }}
+            </a>
+          </div>
+        </div>
+      </details>
     </aside>
   </div>
 </template>
