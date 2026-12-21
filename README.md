@@ -26,6 +26,8 @@ Use [fine-grained personal access tokens](https://github.com/settings/personal-a
 
 Read-only access is enough to compare. A fine-grained token belongs to **one resource owner** (user or organization), so add one token per owner; a token added without an owner is used as the default for all other owners. Organizations may have to approve fine-grained tokens first.
 
+To only compare a repository (e.g. a fragile production repository), create a fine-grained token with **read** instead of write permissions and tick **Read-only** when adding it. Such repositories are never offered as sync targets, and GitHub would reject any change anyway.
+
 Fine-grained tokens can only target your own account and organizations you are a **member** of. For repositories where you are an outside collaborator (e.g. admin of a single repository of an organization), GitHub answers “Cannot find the specified resource owner”; use a [classic token](https://github.com/settings/tokens/new?scopes=repo,admin:repo_hook&description=gh-repo-sync) with the `repo` and `admin:repo_hook` scopes instead and save it for that owner. A classic token can access every repository you can access, so give it a short expiration.
 
 ## Security

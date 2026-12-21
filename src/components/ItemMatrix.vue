@@ -26,7 +26,7 @@ defineSlots<{
   description?(props: Record<string, never>): unknown;
 }>();
 
-const { reference: referenceRepo } = useRepos();
+const { reference: referenceRepo, canWrite } = useRepos();
 const onlyDifferences = ref(false);
 
 const OUT_OF_SYNC: ReadonlySet<CellStatus> = new Set(['different', 'missing']);
@@ -128,6 +128,11 @@ function shortName(repo: string): { owner: string; name: string } {
                 <span class="muted block">{{ shortName(repo).owner }}</span>
                 <span class="block whitespace-nowrap font-medium">
                   <span v-if="repo === reference" class="i-lucide-star text-amber-500" />
+                  <span
+                    v-if="!canWrite(repo)"
+                    class="i-lucide-eye muted"
+                    title="Read-only token: compared, never changed"
+                  />
                   {{ shortName(repo).name }}
                 </span>
               </button>

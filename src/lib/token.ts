@@ -11,6 +11,12 @@ const PERMISSIONS = {
   metadata: 'read',
 } as const;
 
+const READ_ONLY_PERMISSIONS = {
+  administration: 'read',
+  repository_hooks: 'read',
+  metadata: 'read',
+} as const;
+
 export const REQUIRED_PERMISSIONS: ReadonlyArray<{
   readonly name: string;
   readonly access: string;
@@ -25,13 +31,19 @@ export const REQUIRED_PERMISSIONS: ReadonlyArray<{
   { name: 'Metadata', access: 'Read-only', reason: 'always required' },
 ];
 
-/** Link to GitHub's "new fine-grained token" page, pre-filled where GitHub supports it. */
-export function newTokenUrl(owner = ''): string {
+/**
+ * Link to GitHub's "new fine-grained token" page, pre-filled where GitHub
+ * supports it. A read-only token can compare but GitHub rejects every change.
+ */
+export function newTokenUrl(owner = '', readOnly = false): string {
+  const suffix = [owner, readOnly ? 'read-only' : ''].filter((part) => part !== '').join(', ');
   const params = new URLSearchParams({
-    name: owner === '' ? 'gh-repo-sync' : `gh-repo-sync (${owner})`,
-    description: 'Compare and sync repository settings, webhooks and rulesets with gh-repo-sync',
+    name: suffix === '' ? 'gh-repo-sync' : `gh-repo-sync (${suffix})`,
+    description: readOnly
+      ? 'Compare repository settings, webhooks and rulesets with gh-repo-sync (read-only)'
+      : 'Compare and sync repository settings, webhooks and rulesets with gh-repo-sync',
     expires_in: '90',
-    ...PERMISSIONS,
+    ...(readOnly ? READ_ONLY_PERMISSIONS : PERMISSIONS),
   });
   if (owner !== '') {
     params.set('target_name', owner);

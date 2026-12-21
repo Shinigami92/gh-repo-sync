@@ -18,6 +18,7 @@ const { repos, refreshForToken } = useRepos();
 
 const owner = ref('');
 const token = ref('');
+const readOnly = ref(false);
 const busy = ref(false);
 const error = ref<string | null>(null);
 
@@ -32,10 +33,16 @@ async function save(): Promise<void> {
     const value = token.value.trim();
     const user = await getAuthenticatedUser(value);
     const entryOwner = owner.value.trim().toLowerCase() || DEFAULT_OWNER;
-    await vault.setToken({ owner: entryOwner, token: value, login: user.login });
+    await vault.setToken({
+      owner: entryOwner,
+      token: value,
+      login: user.login,
+      readOnly: readOnly.value,
+    });
     void refreshForToken(entryOwner);
     owner.value = '';
     token.value = '';
+    readOnly.value = false;
   } catch (error_) {
     error.value = `Token check failed: ${error_ instanceof Error ? error_.message : String(error_)}`;
   } finally {
@@ -64,6 +71,7 @@ async function remove(entryOwner: string): Promise<void> {
               <th class="py-1 pr-3">Owner</th>
               <th class="py-1 pr-3">User</th>
               <th class="py-1 pr-3">Token</th>
+              <th class="py-1 pr-3" title="Read-only tokens are only used to compare">Read-only</th>
               <th class="py-1 pr-3">Added</th>
               <th />
             </tr>
@@ -79,6 +87,15 @@ async function remove(entryOwner: string): Promise<void> {
               </td>
               <td class="py-2 pr-3">{{ entry.login ?? '—' }}</td>
               <td class="py-2 pr-3"><code class="code">{{ maskToken(entry.token) }}</code></td>
+              <td class="py-2 pr-3">
+                <input
+                  type="checkbox"
+                  class="accent-emerald-600"
+                  :checked="entry.readOnly === true"
+                  :aria-label="`Use the token for ${entry.owner} only to compare`"
+                  @change="void vault.setReadOnly(entry.owner, entry.readOnly !== true)"
+                />
+              </td>
               <td class="muted py-2 pr-3">{{ new Date(entry.addedAt).toLocaleDateString() }}</td>
               <td class="py-2 text-right">
                 <button class="btn btn-sm btn-danger" type="button" @click="remove(entry.owner)">
@@ -131,8 +148,18 @@ async function remove(entryOwner: string): Promise<void> {
           </datalist>
         </label>
         <label class="block space-y-1">
-          <span class="text-sm font-medium">Fine-grained personal access token</span>
+          <span class="text-sm font-medium">Personal access token</span>
           <SecretInput v-model="token" placeholder="github_pat_…" required />
+        </label>
+        <label class="flex cursor-pointer items-start gap-2 text-sm">
+          <input v-model="readOnly" type="checkbox" class="mt-0.5 accent-emerald-600" />
+          <span>
+            <span class="font-medium">Read-only (compare only)</span>
+            <span class="muted block text-xs">
+              Repositories using this token are never offered as sync targets. Create the token with
+              read permissions only, so GitHub rejects any change as well.
+            </span>
+          </span>
         </label>
         <p v-if="error" class="text-sm text-red-600 dark:text-red-400">{{ error }}</p>
         <button class="btn btn-primary" type="submit" :disabled="busy || !token.trim()">
@@ -170,6 +197,25 @@ async function remove(entryOwner: string): Promise<void> {
           rel="noopener noreferrer"
         >
           <span class="i-lucide-external-link" /> for {{ o }}
+        </a>
+      </div>
+      <p class="muted">
+        Only want to compare, e.g. a fragile production repository? A
+        <a class="underline" :href="newTokenUrl('', true)" target="_blank" rel="noopener noreferrer"
+          >read-only token</a
+        >
+        (read permissions instead of write) can't change anything.
+      </p>
+      <div v-if="uncoveredOwners.length > 0" class="flex flex-wrap gap-2">
+        <a
+          v-for="o in uncoveredOwners"
+          :key="o"
+          class="btn btn-sm"
+          :href="newTokenUrl(o, true)"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <span class="i-lucide-eye" /> read-only for {{ o }}
         </a>
       </div>
 

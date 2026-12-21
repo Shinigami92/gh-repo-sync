@@ -115,10 +115,19 @@ function moveRepo(repo: string, offset: -1 | 1): void {
 }
 
 /** The token to use for a repository, or an error if none is configured. */
+/** Whether changes may be written to `repo` (its token exists and is not read-only). */
+function canWrite(repo: string): boolean {
+  return vault.canWrite(ownerOf(repo));
+}
+
+/** The token for writing to `repo`; throws if there is none or it is read-only. */
 function requireToken(repo: string): string {
   const token = vault.tokenFor(ownerOf(repo));
   if (token === null) {
     throw new Error(`No token configured for "${ownerOf(repo)}".`);
+  }
+  if (!canWrite(repo)) {
+    throw new Error(`The token for "${ownerOf(repo)}" is read-only.`);
   }
   return token;
 }
@@ -232,5 +241,6 @@ export function useRepos() {
     refreshAll,
     refreshForToken,
     requireToken,
+    canWrite,
   };
 }

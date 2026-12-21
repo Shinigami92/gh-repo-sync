@@ -66,13 +66,14 @@ function remove(repo: string): void {
 
 function tokenLabel(repo: string): { text: string; ok: boolean } {
   const owner = ownerOf(repo).toLowerCase();
-  if (vault.tokens.value.some((t) => t.owner === owner)) {
-    return { text: 'own token', ok: true };
+  const entry =
+    vault.tokens.value.find((t) => t.owner === owner) ??
+    vault.tokens.value.find((t) => t.owner === DEFAULT_OWNER);
+  if (entry === undefined) {
+    return { text: 'no token', ok: false };
   }
-  if (vault.tokens.value.some((t) => t.owner === DEFAULT_OWNER)) {
-    return { text: 'default token', ok: true };
-  }
-  return { text: 'no token', ok: false };
+  const text = entry.owner === owner ? 'own token' : 'default token';
+  return { text: entry.readOnly === true ? `${text} (read-only)` : text, ok: true };
 }
 
 function sectionSummary(section: Section<unknown> | undefined): { text: string; error?: string } {

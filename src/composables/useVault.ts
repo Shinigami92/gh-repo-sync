@@ -28,6 +28,8 @@ export interface TokenEntry {
   readonly token: string;
   /** Login of the token's user at the time the token was added. */
   readonly login: string | null;
+  /** Declared read-only by the user: only used to compare, never as a sync target. */
+  readonly readOnly?: boolean;
   readonly addedAt: string;
 }
 
@@ -195,19 +197,36 @@ async function setToken(entry: Omit<TokenEntry, 'addedAt'>): Promise<void> {
   await persist();
 }
 
+/** Mark a stored token as read-only (compare only) or writable. */
+async function setReadOnly(owner: string, readOnly: boolean): Promise<void> {
+  tokens.value = tokens.value.map((t) => (t.owner === owner ? { ...t, readOnly } : t));
+  await persist();
+}
+
 async function removeToken(owner: string): Promise<void> {
   tokens.value = tokens.value.filter((t) => t.owner !== owner);
   await persist();
 }
 
-/** The token to use for a repository owner: a dedicated one or the default. */
-function tokenFor(owner: string): string | null {
+/** The token entry used for a repository owner: a dedicated one or the default. */
+function entryFor(owner: string): TokenEntry | null {
   const lower = owner.toLowerCase();
   return (
-    tokens.value.find((t) => t.owner === lower)?.token ??
-    tokens.value.find((t) => t.owner === DEFAULT_OWNER)?.token ??
+    tokens.value.find((t) => t.owner === lower) ??
+    tokens.value.find((t) => t.owner === DEFAULT_OWNER) ??
     null
   );
+}
+
+/** The token to use for a repository owner: a dedicated one or the default. */
+function tokenFor(owner: string): string | null {
+  return entryFor(owner)?.token ?? null;
+}
+
+/** Whether changes may be written for a repository owner (a token exists and is not read-only). */
+function canWrite(owner: string): boolean {
+  const entry = entryFor(owner);
+  return entry !== null && entry.readOnly !== true;
 }
 
 /** Encrypt arbitrary data with the vault key and store it under `storageKey`. */
@@ -241,7 +260,9 @@ export function useVault() {
     destroy,
     setToken,
     removeToken,
+    setReadOnly,
     tokenFor,
+    canWrite,
     saveEncrypted,
     loadEncrypted,
   };

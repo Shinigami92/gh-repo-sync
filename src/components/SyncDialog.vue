@@ -1,5 +1,6 @@
 <script setup lang="ts" generic="T">
 import { computed, onMounted, ref, useTemplateRef, watch } from 'vue';
+import { useRepos } from '../composables/useRepos';
 import type { DiffEntry } from '../lib/compare';
 import { diff } from '../lib/compare';
 import type { ApplyContext } from '../lib/matrix';
@@ -13,6 +14,8 @@ interface Candidate {
   repo: string;
   target: T | undefined;
   action: Action;
+  /** False when the repository's token is read-only: shown for comparison only. */
+  writable: boolean;
   entries: DiffEntry[];
   warnings: string[];
 }
@@ -54,6 +57,7 @@ defineSlots<{
 }>();
 
 const dialog = useTemplateRef<HTMLDialogElement>('dialog');
+const { canWrite } = useRepos();
 
 const reposWithValue = computed(() => props.repos.filter((r) => props.values[r] !== undefined));
 
@@ -89,6 +93,7 @@ const candidates = computed<Candidate[]>(() => {
         repo,
         target,
         action,
+        writable: canWrite(repo),
         entries,
         warnings: action === 'none' ? [] : (props.warnings?.(sourceValue, from, repo) ?? []),
       };
@@ -103,7 +108,7 @@ const busy = ref(false);
 
 function resetSelection(targets: ReadonlyArray<string>): void {
   const actionable = new Set(
-    candidates.value.filter((c) => c.action !== 'none').map((c) => c.repo),
+    candidates.value.filter((c) => c.action !== 'none' && c.writable).map((c) => c.repo),
   );
   selected.value = new Set(targets.filter((t) => actionable.has(t)));
   expanded.value = new Set(targets.length === 1 ? targets : []);
@@ -116,7 +121,7 @@ watch(sourceRepo, () => {
 });
 
 const toApply = computed(() =>
-  candidates.value.filter((c) => c.action !== 'none' && selected.value.has(c.repo)),
+  candidates.value.filter((c) => c.action !== 'none' && c.writable && selected.value.has(c.repo)),
 );
 
 function toggle(set: Set<string>, repo: string): Set<string> {
@@ -249,7 +254,7 @@ onMounted(() => dialog.value?.showModal());
             <option v-for="repo in reposWithValue" :key="repo" :value="repo">{{ repo }}</option>
           </select>
           <button
-            v-if="!readonly && remove && sourceRepo"
+            v-if="!readonly && remove && sourceRepo && canWrite(sourceRepo)"
             class="btn btn-sm btn-danger"
             type="button"
             :disabled="busy"
@@ -292,13 +297,20 @@ onMounted(() => dialog.value?.showModal());
                 type="checkbox"
                 class="accent-emerald-600"
                 :checked="selected.has(candidate.repo)"
-                :disabled="candidate.action === 'none' || busy"
+                :disabled="candidate.action === 'none' || !candidate.writable || busy"
                 :aria-label="`Sync ${candidate.repo}`"
                 @change="selected = toggle(selected, candidate.repo)"
               />
               <span class="font-medium">{{ candidate.repo }}</span>
               <span class="rounded px-1.5 py-0.5 text-xs" :class="badgeFor(candidate).class">
                 {{ badgeFor(candidate).text }}
+              </span>
+              <span
+                v-if="!candidate.writable"
+                class="muted flex items-center gap-1 text-xs"
+                title="This repository uses a read-only token and is only compared"
+              >
+                <span class="i-lucide-eye" /> compare only
               </span>
               <button
                 v-if="candidate.entries.length > 0"
@@ -333,7 +345,7 @@ onMounted(() => dialog.value?.showModal());
                   }}
                 </span>
                 <button
-                  v-if="!readonly && remove && candidate.target !== undefined"
+                  v-if="!readonly && remove && candidate.target !== undefined && candidate.writable"
                   class="btn btn-sm btn-danger"
                   type="button"
                   :title="`Delete from ${candidate.repo}`"
