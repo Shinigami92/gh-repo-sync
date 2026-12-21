@@ -15,6 +15,7 @@ import {
   rulesetKey,
   rulesetPartLabel,
   rulesetParts,
+  rulesetPathLabel,
   rulesetWarnings,
 } from '../lib/rulesets';
 import ItemMatrix from './ItemMatrix.vue';
@@ -148,6 +149,7 @@ const ENFORCEMENT_CLASS: Readonly<Record<string, string>> = {
       :initial-source="dialog.initialSource"
       :initial-targets="dialog.initialTargets"
       :comparable="comparable"
+      :path-label="rulesetPathLabel"
       :readonly="dialogInherited"
       readonly-reason="This ruleset is inherited and can only be changed where it is defined."
       :warnings="rulesetWarnings"

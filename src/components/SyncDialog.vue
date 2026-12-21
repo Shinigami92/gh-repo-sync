@@ -3,6 +3,7 @@ import { computed, onMounted, ref, useTemplateRef, watch } from 'vue';
 import { useRepos } from '../composables/useRepos';
 import type { DiffEntry } from '../lib/compare';
 import { diff } from '../lib/compare';
+import { diffRows, diffSummary } from '../lib/diffRows';
 import type { ApplyContext } from '../lib/matrix';
 import { plural } from '../lib/text';
 import DiffTable from './DiffTable.vue';
@@ -17,6 +18,8 @@ interface Candidate {
   /** False when the repository's token is read-only: shown for comparison only. */
   writable: boolean;
   entries: DiffEntry[];
+  /** One line description of the differences, e.g. `events +1 −8`. */
+  summary: string;
   warnings: string[];
 }
 
@@ -95,6 +98,7 @@ const candidates = computed<Candidate[]>(() => {
         action,
         writable: canWrite(repo),
         entries,
+        summary: diffSummary(diffRows(entries), props.pathLabel),
         warnings: action === 'none' ? [] : (props.warnings?.(sourceValue, from, repo) ?? []),
       };
     });
@@ -331,8 +335,10 @@ onMounted(() => dialog.value?.showModal());
                 type="button"
                 @click="expanded = toggle(expanded, candidate.repo)"
               >
-                {{ expanded.has(candidate.repo) ? 'hide' : 'show' }}
-                {{ plural(candidate.entries.length, 'difference') }}
+                <template v-if="candidate.action === 'create'">
+                  {{ expanded.has(candidate.repo) ? 'hide details' : 'show details' }}
+                </template>
+                <template v-else>{{ candidate.summary }}</template>
               </button>
               <span class="ml-auto flex items-center gap-2">
                 <span

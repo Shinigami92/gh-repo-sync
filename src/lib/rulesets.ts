@@ -30,6 +30,25 @@ const PART_LABELS: Readonly<Record<string, string>> = {
   bypass_actors: 'Bypass list',
 };
 
+const REPOSITORY_ROLES: Readonly<Record<string, string>> = {
+  '1': 'read',
+  '2': 'triage',
+  '3': 'write',
+  '4': 'maintain',
+  '5': 'admin',
+};
+
+/** Shorter labels for ruleset diff paths: `rules.` is dropped, bypass actors are named. */
+export function rulesetPathLabel(path: string): string {
+  const bypass = path.match(/^bypass_actors\.(\w+):(.+)$/u);
+  if (bypass !== null) {
+    const [, type = '', id = ''] = bypass;
+    const role = type === 'RepositoryRole' ? REPOSITORY_ROLES[id] : undefined;
+    return `bypass ${role === undefined ? `${type} ${id}` : `${role} role`}`;
+  }
+  return path.startsWith('rules.') ? path.slice('rules.'.length) : path;
+}
+
 export function rulesetPartLabel(part: RulesetPart): string {
   return PART_LABELS[part] ?? part.replace(/^rule:/u, '').replaceAll('_', ' ');
 }
